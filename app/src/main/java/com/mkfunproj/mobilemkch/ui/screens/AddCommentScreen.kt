@@ -55,9 +55,12 @@ class AddCommentVm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val settings = SettingsStore(getApplication()).data.first()
             val files = withContext(Dispatchers.IO) { uris.mapNotNull { uri -> ImageUtil.downscaleJpeg(context, uri) } }
-            runCatching { api.addComment(board, id, text, files, passcode = settings.passcode, authKey = settings.key) }
-                .onSuccess { onDone() }
-                .onFailure { error = it.message }
+            try {
+                api.addComment(board, id, text, files, passcode = settings.passcode, authKey = settings.key)
+                onDone()
+            } catch (t: Throwable) {
+                error = t.message
+            }
             isLoading = false
             withContext(Dispatchers.IO) { files.forEach { it.delete() } }
         }
@@ -67,7 +70,7 @@ class AddCommentVm(app: Application) : AndroidViewModel(app) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddCommentScreen(boardCode: String, threadId: Int, vm: AddCommentVm = viewModel()) {
+fun AddCommentScreen(boardCode: String, threadId: Int, onDone: () -> Unit = {}, vm: AddCommentVm = viewModel()) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var text by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf<List<Uri>>(emptyList()) }
@@ -89,7 +92,7 @@ fun AddCommentScreen(boardCode: String, threadId: Int, vm: AddCommentVm = viewMo
                 }
             }
             if (vm.error != null) Text(vm.error ?: "")
-            Button(onClick = { vm.send(context, boardCode, threadId, text, picked) {} }, enabled = text.isNotEmpty() && !vm.isLoading, modifier = Modifier.padding(top = 8.dp)) { Text(if (vm.isLoading) "Отправка..." else "Добавить") }
+            Button(onClick = { vm.send(context, boardCode, threadId, text, picked, onDone) }, enabled = text.isNotEmpty() && !vm.isLoading, modifier = Modifier.padding(top = 8.dp)) { Text(if (vm.isLoading) "Отправка..." else "Добавить") }
         }
     }
 }

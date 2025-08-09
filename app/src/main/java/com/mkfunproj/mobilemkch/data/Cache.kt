@@ -39,6 +39,10 @@ class Cache(private val context: Context) {
         File(dir, safeName(key)).delete()
     }
 
+    suspend fun clearAll() = withContext(Dispatchers.IO) {
+        dir.listFiles()?.forEach { runCatching { it.delete() } }
+    }
+
     private fun safeName(key: String) = key.hashCode().toString(16) + ".json"
 }
 

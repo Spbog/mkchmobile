@@ -18,12 +18,13 @@ class ThreadsCheckWorker(appContext: Context, workerParams: WorkerParameters) : 
         val api = ApiClient(applicationContext)
         var notified = 0
         subs.forEach { board ->
-            runCatching { api.checkNewThreads(board) }.onSuccess { list ->
+            try {
+                val list = api.checkNewThreads(board)
                 list.forEach { t ->
                     NotificationHelper.notifyThread(applicationContext, board, t.id, t.title)
                     notified += 1
                 }
-            }
+            } catch (_: Throwable) {}
         }
         return Result.success()
     }

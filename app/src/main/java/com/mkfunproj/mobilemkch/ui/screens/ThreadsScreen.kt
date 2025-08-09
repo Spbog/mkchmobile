@@ -95,11 +95,18 @@ fun ThreadsScreen(
     onCreateThread: (boardCode: String) -> Unit = {},
     vm: ThreadsVm = viewModel()
 ) {
-    LaunchedEffect(boardCode) { vm.load(boardCode) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(boardCode) {
+        vm.load(boardCode)
+        vm.viewModelScope.launch { com.mkfunproj.mobilemkch.data.SettingsStore(context).update { it.copy(lastBoard = boardCode) } }
+    }
     var currentPage by androidx.compose.runtime.remember { mutableStateOf(0) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Scaffold(topBar = { TopAppBar(title = { Text("/$boardCode/ — $boardDescription") }, actions = {
-        androidx.compose.material3.TextButton(onClick = { scope.launch { vm.load(boardCode) } }) { Text("Обновить") }
+        androidx.compose.material3.TextButton(onClick = {
+            currentPage = 0
+            scope.launch { vm.load(boardCode) }
+        }) { Text("Обновить") }
         androidx.compose.material3.TextButton(onClick = { onCreateThread(boardCode) }) { Text("Создать") }
     }) }) { padding ->
         when {
@@ -189,7 +196,6 @@ private fun ThreadList(padding: PaddingValues, vm: ThreadsVm, boardCode: String,
                     if (vm.showFiles && t.files.isNotEmpty()) { Icon(Icons.Filled.AttachFile, contentDescription = null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(4.dp)); Text("${t.files.size}", style = MaterialTheme.typography.labelSmall) }
                 }
                 if (t.text.isNotEmpty()) Text(t.text, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
-                if (vm.showFiles && t.files.isNotEmpty()) { Spacer(Modifier.height(4.dp)); t.files.forEach { f -> AsyncImage(model = "https://mkch.pooziqo.xyz$f", contentDescription = null) } }
             }
             Divider(Modifier.padding(top = 8.dp))
         }

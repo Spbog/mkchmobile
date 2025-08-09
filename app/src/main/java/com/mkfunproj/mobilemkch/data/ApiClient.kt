@@ -16,6 +16,9 @@ import retrofit2.Retrofit
 import retrofit2.converter.scalars.ScalarsConverterFactory
 import java.io.File
 import java.util.concurrent.TimeUnit
+import okhttp3.FormBody
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class ApiClient(context: Context) {
     private val baseUrl = "https://mkch.pooziqo.xyz"
@@ -24,6 +27,7 @@ class ApiClient(context: Context) {
 
     private val json = Json { ignoreUnknownKeys = true }
     private val prefs = context.getSharedPreferences("api_prefs", Context.MODE_PRIVATE)
+    private val cache = Cache(context)
 
     private val userAgentInterceptor = Interceptor { chain ->
         val request = chain.request().newBuilder()
@@ -61,63 +65,78 @@ class ApiClient(context: Context) {
         }
     }
 
-    fun getBoards(): List<Board> = parseBoards(get("${apiUrl}boards/"))
-
-    fun getThreads(boardCode: String): List<ThreadItem> = parseThreads(get("${apiUrl}board/$boardCode"))
-
-    fun getThreadDetail(boardCode: String, threadId: Int): ThreadDetail =
-        parseThreadDetail(get("${apiUrl}board/$boardCode/thread/$threadId"))
-
-    fun getComments(boardCode: String, threadId: Int): List<Comment> =
-        parseComments(get("${apiUrl}board/$boardCode/thread/$threadId/comments"))
-
-    fun getFullThread(boardCode: String, threadId: Int): Pair<ThreadDetail, List<Comment>> {
-        val detail = getThreadDetail(boardCode, threadId)
-        val comments = getComments(boardCode, threadId)
-        return detail to comments
+    suspend fun getBoards(): List<Board> = withContext(Dispatchers.IO) {
+        parseBoards(get("${apiUrl}boards/"))
     }
 
-    fun authenticate(authKey: String) {
-        if (authKey.isEmpty()) return
+    suspend fun getThreads(boardCode: String): List<ThreadItem> = withContext(Dispatchers.IO) {
+        parseThreads(get("${apiUrl}board/$boardCode"))
+    }
+
+    suspend fun getThreadDetail(boardCode: String, threadId: Int): ThreadDetail = withContext(Dispatchers.IO) {
+        parseThreadDetail(get("${apiUrl}board/$boardCode/thread/$threadId"))
+    }
+
+    suspend fun getComments(boardCode: String, threadId: Int): List<Comment> = withContext(Dispatchers.IO) {
+        parseComments(get("${apiUrl}board/$boardCode/thread/$threadId/comments"))
+    }
+
+    suspend fun getFullThread(boardCode: String, threadId: Int): Pair<ThreadDetail, List<Comment>> = withContext(Dispatchers.IO) {
+        val detail = getThreadDetail(boardCode, threadId)
+        val comments = getComments(boardCode, threadId)
+        detail to comments
+    }
+
+    suspend fun authenticate(authKey: String) = withContext(Dispatchers.IO) {
+        if (authKey.isEmpty()) return@withContext
         val url = "$baseUrl/key/auth/"
         val formHtml = get(url)
         val csrf = extractCsrf(formHtml)
-        val body = "csrfmiddlewaretoken=${'$'}csrf&key=${'$'}authKey"
-            .toRequestBody("application/x-www-form-urlencoded".toMediaType())
+        val body = FormBody.Builder()
+            .add("csrfmiddlewaretoken", csrf)
+            .add("key", authKey)
+            .build()
         val req = Request.Builder().url(url)
             .post(body)
             .header("Referer", url)
             .build()
         httpClient.newCall(req).execute().use { resp ->
-            if (!(resp.code == 200 || resp.code == 302)) throw RuntimeException("auth failed ${'$'}{resp.code}")
+            if (!(resp.code == 200 || resp.code == 302)) throw RuntimeException("Auth failed: ${'$'}{resp.code}")
         }
     }
 
-    fun loginWithPasscode(passcode: String) {
-        if (passcode.isEmpty()) return
+    suspend fun loginWithPasscode(passcode: String) = withContext(Dispatchers.IO) {
+        if (passcode.isEmpty()) return@withContext
         val url = "$baseUrl/passcode/enter/"
         val formHtml = get(url)
         val csrf = extractCsrf(formHtml)
-        val body = "csrfmiddlewaretoken=${'$'}csrf&passcode=${'$'}passcode"
-            .toRequestBody("application/x-www-form-urlencoded".toMediaType())
+        val body = FormBody.Builder()
+            .add("csrfmiddlewaretoken", csrf)
+            .add("passcode", passcode)
+            .build()
         val req = Request.Builder().url(url)
             .post(body)
             .header("Referer", url)
             .build()
         httpClient.newCall(req).execute().use { resp ->
-            if (!(resp.code == 200 || resp.code == 302)) throw RuntimeException("passcode failed ${'$'}{resp.code}")
+            if (!(resp.code == 200 || resp.code == 302)) throw RuntimeException("Passcode failed: ${'$'}{resp.code}")
         }
     }
 
-    fun createThread(boardCode: String, title: String, text: String, files: List<File> = emptyList(), passcode: String = "", authKey: String = "") {
+    suspend fun createThread(boardCode: String, title: String, text: String, files: List<File> = emptyList(), passcode: String = "", authKey: String = "") = withContext(Dispatchers.IO) {
         if (authKey.isNotEmpty()) authenticate(authKey)
         if (passcode.isNotEmpty()) loginWithPasscode(passcode)
         val formUrl = "$baseUrl/boards/board/$boardCode/new"
         val csrf = fetchCsrf(formUrl)
         val req = if (files.isEmpty()) {
-            val body = "csrfmiddlewaretoken=$csrf&title=$title&text=$text"
-                .toRequestBody("application/x-www-form-urlencoded".toMediaType())
+            val body = FormBody.Builder()
+                .add("csrfmiddlewaretoken", csrf)
+                .add("title", title)
+                .add("text", text)
+                .build()
             Request.Builder().url(formUrl).post(body)
+                .header("Referer", formUrl)
+                .build()
         } else {
             val builder = MultipartBody.Builder().setType(MultipartBody.FORM)
                 .addFormDataPart("csrfmiddlewaretoken", csrf)
@@ -128,23 +147,28 @@ class ApiClient(context: Context) {
                 builder.addFormDataPart("files", "photo_${idx + 1}.jpg", rb)
             }
             Request.Builder().url(formUrl).post(builder.build())
+                .header("Referer", formUrl)
+                .build()
         }
-            .header("Referer", formUrl)
-            .build()
         httpClient.newCall(req).execute().use { resp ->
             if (!(resp.code == 200 || resp.code == 302)) throw RuntimeException("createThread failed ${resp.code}")
+            cache.delete("threads_${boardCode}")
         }
     }
 
-    fun addComment(boardCode: String, threadId: Int, text: String, files: List<File> = emptyList(), passcode: String = "", authKey: String = "") {
+    suspend fun addComment(boardCode: String, threadId: Int, text: String, files: List<File> = emptyList(), passcode: String = "", authKey: String = "") = withContext(Dispatchers.IO) {
         if (authKey.isNotEmpty()) authenticate(authKey)
         if (passcode.isNotEmpty()) loginWithPasscode(passcode)
         val formUrl = "$baseUrl/boards/board/$boardCode/thread/$threadId/comment"
         val csrf = fetchCsrf(formUrl)
         val req = if (files.isEmpty()) {
-            val body = "csrfmiddlewaretoken=$csrf&text=$text"
-                .toRequestBody("application/x-www-form-urlencoded".toMediaType())
+            val body = FormBody.Builder()
+                .add("csrfmiddlewaretoken", csrf)
+                .add("text", text)
+                .build()
             Request.Builder().url(formUrl).post(body)
+            .header("Referer", formUrl)
+            .build()
         } else {
             val builder = MultipartBody.Builder().setType(MultipartBody.FORM)
                 .addFormDataPart("csrfmiddlewaretoken", csrf)
@@ -154,11 +178,12 @@ class ApiClient(context: Context) {
                 builder.addFormDataPart("files", "photo_${idx + 1}.jpg", rb)
             }
             Request.Builder().url(formUrl).post(builder.build())
+                .header("Referer", formUrl)
+                .build()
         }
-            .header("Referer", formUrl)
-            .build()
         httpClient.newCall(req).execute().use { resp ->
             if (!(resp.code == 200 || resp.code == 302)) throw RuntimeException("addComment failed ${resp.code}")
+            cache.delete("comments_${threadId}")
         }
     }
 
@@ -173,11 +198,11 @@ class ApiClient(context: Context) {
         }
     }
 
-    fun checkNewThreads(boardCode: String): List<ThreadItem> {
+    suspend fun checkNewThreads(boardCode: String): List<ThreadItem> = withContext(Dispatchers.IO) {
         val current = getThreads(boardCode)
-        val key = "savedThreads_${'$'}boardCode"
+        val key = "savedThreads_${boardCode}"
         val savedRaw = prefs.getString(key, null)
-        return if (savedRaw != null) {
+        return@withContext if (savedRaw != null) {
             val saved = runCatching { json.decodeFromString<List<ThreadItem>>(savedRaw) }.getOrElse { emptyList() }
             val savedIds = saved.map { it.id }.toSet()
             val newOnes = current.filter { it.id !in savedIds }

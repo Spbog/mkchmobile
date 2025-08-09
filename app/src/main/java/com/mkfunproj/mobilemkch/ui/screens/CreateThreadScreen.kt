@@ -53,9 +53,12 @@ class CreateThreadVm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val settings = SettingsStore(getApplication()).data.first()
             val files = withContext(Dispatchers.IO) { uris.mapNotNull { uri -> ImageUtil.downscaleJpeg(context, uri) } }
-            runCatching { api.createThread(board, title, text, files, passcode = settings.passcode, authKey = settings.key) }
-                .onSuccess { onDone() }
-                .onFailure { error = it.message }
+            try {
+                api.createThread(board, title, text, files, passcode = settings.passcode, authKey = settings.key)
+                onDone()
+            } catch (t: Throwable) {
+                error = t.message
+            }
             isLoading = false
             withContext(Dispatchers.IO) { files.forEach { it.delete() } }
         }
@@ -65,7 +68,7 @@ class CreateThreadVm(app: Application) : AndroidViewModel(app) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CreateThreadScreen(boardCode: String, vm: CreateThreadVm = viewModel()) {
+fun CreateThreadScreen(boardCode: String, onDone: () -> Unit = {}, vm: CreateThreadVm = viewModel()) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var title by remember { mutableStateOf("") }
     var text by remember { mutableStateOf("") }
@@ -94,7 +97,7 @@ fun CreateThreadScreen(boardCode: String, vm: CreateThreadVm = viewModel()) {
                 }
             }
             if (vm.error != null) Text(vm.error ?: "")
-            Button(onClick = { vm.create(context, boardCode, title, text, picked) {} }, enabled = title.isNotEmpty() && text.isNotEmpty() && !vm.isLoading, modifier = Modifier.padding(top = 8.dp)) { Text(if (vm.isLoading) "Отправка..." else "Создать") }
+            Button(onClick = { vm.create(context, boardCode, title, text, picked, onDone) }, enabled = title.isNotEmpty() && text.isNotEmpty() && !vm.isLoading, modifier = Modifier.padding(top = 8.dp)) { Text(if (vm.isLoading) "Отправка..." else "Создать") }
         }
     }
 }

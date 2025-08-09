@@ -105,11 +105,17 @@ fun AppRoot() {
             composable("thread/{board}/{id}/comment") { backStack ->
                 val board = backStack.arguments?.getString("board").orEmpty()
                 val id = backStack.arguments?.getString("id")?.toIntOrNull() ?: 0
-                AddCommentScreen(boardCode = board, threadId = id)
+                AddCommentScreen(boardCode = board, threadId = id, onDone = {
+                    navController.popBackStack()
+                })
             }
             composable("threads/{board}/new") { backStack ->
                 val board = backStack.arguments?.getString("board").orEmpty()
-                CreateThreadScreen(boardCode = board)
+                CreateThreadScreen(boardCode = board, onDone = {
+                    navController.popBackStack()
+                    navController.popBackStack()
+                    navController.navigate("boards")
+                })
             }
         }
     }

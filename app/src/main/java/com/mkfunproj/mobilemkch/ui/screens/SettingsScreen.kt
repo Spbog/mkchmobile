@@ -16,6 +16,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.viewModelScope
@@ -60,11 +62,19 @@ class SettingsVm(app: Application) : AndroidViewModel(app) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(vm: SettingsVm = viewModel()) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val settings by vm.flow.collectAsState(initial = SettingsData())
     val subs by vm.subsFlow.collectAsState(initial = emptySet())
     LaunchedEffect(Unit) { vm.loadBoards() }
     Scaffold(topBar = { TopAppBar(title = { Text("Настройки") }) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Row(Modifier.fillMaxWidth()) {
                 Text("Показывать файлы", modifier = Modifier.weight(1f))
                 Checkbox(checked = settings.showFiles, onCheckedChange = { vm.update { it.copy(showFiles = it.showFiles.not()) } })
@@ -106,8 +116,8 @@ fun SettingsScreen(vm: SettingsVm = viewModel()) {
                 if (vm.boards.isEmpty()) {
                     Text("Загрузка...")
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                        items(vm.boards) { b ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        vm.boards.forEach { b ->
                             Row(Modifier.fillMaxWidth()) {
                                 Text("/${'$'}{b.code}/ ${'$'}{b.description}", modifier = Modifier.weight(1f))
                                 val on = subs.contains(b.code)
@@ -141,7 +151,14 @@ fun SettingsScreen(vm: SettingsVm = viewModel()) {
                 Text("Принудительно оффлайн", modifier = Modifier.weight(1f))
                 Checkbox(checked = settings.offlineMode, onCheckedChange = { vm.update { it.copy(offlineMode = it.offlineMode.not()) } })
             }
-            Spacer(Modifier.weight(1f))
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            Row(Modifier.fillMaxWidth()) {
+                Button(onClick = {
+                    scope.launch { com.mkfunproj.mobilemkch.data.Cache(ctx).clearAll() }
+                }) { Text("Очистить кэш API") }
+                Spacer(Modifier.weight(1f))
+                Button(onClick = { /* Coil кэш чистить можно при необходимости */ }) { Text("Очистить кэш изображ.") }
+            }
         }
     }
 }

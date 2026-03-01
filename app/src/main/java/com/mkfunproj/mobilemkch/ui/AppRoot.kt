@@ -31,6 +31,7 @@ fun AppRoot() {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: "boards"
+
     Scaffold(
         bottomBar = {
             NavigationBar {
@@ -85,8 +86,11 @@ fun AppRoot() {
                     }
                 )
             }
-            composable("favorites") { FavoritesScreen(onOpen = { board, id -> navController.navigate("thread/$board/$id") }) }
+            composable("favorites") {
+                FavoritesScreen(onOpen = { board, id -> navController.navigate("thread/$board/$id") })
+            }
             composable("settings") { SettingsScreen() }
+
             composable("threads/{board}/{desc}") { backStack ->
                 val board = backStack.arguments?.getString("board").orEmpty()
                 val desc = backStack.arguments?.getString("desc").orEmpty()
@@ -94,14 +98,26 @@ fun AppRoot() {
                     boardCode = board,
                     boardDescription = desc,
                     onOpenThread = { threadId -> navController.navigate("thread/$board/$threadId") },
-                    onCreateThread = { navController.navigate("threads/$board/new") }
+                    onCreateThread = { navController.navigate("threads/$board/new") },
+                    onNavigateToThread = { targetBoard, targetThreadId ->
+                        navController.navigate("thread/$targetBoard/$targetThreadId")
+                    }
                 )
             }
+
             composable("thread/{board}/{id}") { backStack ->
                 val board = backStack.arguments?.getString("board").orEmpty()
                 val id = backStack.arguments?.getString("id")?.toIntOrNull() ?: 0
-                ThreadDetailScreen(boardCode = board, threadId = id, onAddComment = { navController.navigate("thread/$board/$id/comment") })
+                ThreadDetailScreen(
+                    boardCode = board,
+                    threadId = id,
+                    onAddComment = { navController.navigate("thread/$board/$id/comment") },
+                    onNavigateToThread = { targetBoard, targetThreadId ->
+                        navController.navigate("thread/$targetBoard/$targetThreadId")
+                    }
+                )
             }
+
             composable("thread/{board}/{id}/comment") { backStack ->
                 val board = backStack.arguments?.getString("board").orEmpty()
                 val id = backStack.arguments?.getString("id")?.toIntOrNull() ?: 0
@@ -109,6 +125,7 @@ fun AppRoot() {
                     navController.popBackStack()
                 })
             }
+
             composable("threads/{board}/new") { backStack ->
                 val board = backStack.arguments?.getString("board").orEmpty()
                 CreateThreadScreen(boardCode = board, onDone = {
@@ -120,5 +137,3 @@ fun AppRoot() {
         }
     }
 }
-
-

@@ -1,8 +1,12 @@
 package com.mkfunproj.mobilemkch.data
 
 import android.content.Context
-import kotlinx.serialization.json.Json
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import okhttp3.FormBody
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -10,17 +14,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.scalars.ScalarsConverterFactory
 import java.io.File
 import java.util.concurrent.TimeUnit
-import okhttp3.FormBody
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
-class ApiClient(context: Context) {
+class ApiClient(private val context: Context) {
     private val baseUrl = "https://mkch.pooziqo.xyz"
     private val apiUrl = "$baseUrl/api/"
     private val userAgent = "MobileMkch/1.0-android-alpha"
@@ -57,12 +57,35 @@ class ApiClient(context: Context) {
     private fun parseThreadDetail(body: String): ThreadDetail = json.decodeFromString(body)
     private fun parseComments(body: String): List<Comment> = json.decodeFromString(body)
 
-    private fun get(url: String): String {
+    private suspend fun get(url: String, skipAuthCheck: Boolean = false): String = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url).get().build()
+
+        var bodyString: String? = null
+        var finalUrlPath: String? = null
+        var code = 0
+
         httpClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw RuntimeException("HTTP ${'$'}{resp.code}")
-            return resp.body?.string() ?: throw RuntimeException("empty body")
+            code = resp.code
+            finalUrlPath = resp.request.url.encodedPath
+            bodyString = resp.body?.string()
         }
+
+        if (!skipAuthCheck && finalUrlPath?.contains("/key/auth") == true) {
+            val settings = SettingsStore(context).data.first()
+            if (settings.key.isNotEmpty()) {
+                authenticate(settings.key)
+
+                httpClient.newCall(req).execute().use { retryResp ->
+                    if (!retryResp.isSuccessful) throw RuntimeException("HTTP ${retryResp.code}")
+                    return@withContext retryResp.body?.string() ?: throw RuntimeException("empty body")
+                }
+            } else {
+                throw RuntimeException("Требуется ключ доступа (укажите в настройках)")
+            }
+        }
+
+        if (code !in 200..299) throw RuntimeException("HTTP $code")
+        return@withContext bodyString ?: throw RuntimeException("empty body")
     }
 
     suspend fun getBoards(): List<Board> = withContext(Dispatchers.IO) {
@@ -90,7 +113,7 @@ class ApiClient(context: Context) {
     suspend fun authenticate(authKey: String) = withContext(Dispatchers.IO) {
         if (authKey.isEmpty()) return@withContext
         val url = "$baseUrl/key/auth/"
-        val formHtml = get(url)
+        val formHtml = get(url, skipAuthCheck = true)
         val csrf = extractCsrf(formHtml)
         val body = FormBody.Builder()
             .add("csrfmiddlewaretoken", csrf)
@@ -108,7 +131,7 @@ class ApiClient(context: Context) {
     suspend fun loginWithPasscode(passcode: String) = withContext(Dispatchers.IO) {
         if (passcode.isEmpty()) return@withContext
         val url = "$baseUrl/passcode/enter/"
-        val formHtml = get(url)
+        val formHtml = get(url, skipAuthCheck = true)
         val csrf = extractCsrf(formHtml)
         val body = FormBody.Builder()
             .add("csrfmiddlewaretoken", csrf)
@@ -187,15 +210,11 @@ class ApiClient(context: Context) {
         }
     }
 
-    private fun fetchCsrf(url: String): String {
-        val req = Request.Builder().url(url).get().build()
-        httpClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw RuntimeException("HTTP ${resp.code}")
-            val html = resp.body?.string().orEmpty()
-            val regex = Regex("name=['\"]csrfmiddlewaretoken['\"]\\s+value=['\"]([^'\"]+)['\"]")
-            val match = regex.find(html) ?: throw RuntimeException("csrf not found")
-            return match.groupValues[1]
-        }
+    private suspend fun fetchCsrf(url: String): String = withContext(Dispatchers.IO) {
+        val html = get(url)
+        val regex = Regex("name=['\"]csrfmiddlewaretoken['\"]\\s+value=['\"]([^'\"]+)['\"]")
+        val match = regex.find(html) ?: throw RuntimeException("csrf not found")
+        return@withContext match.groupValues[1]
     }
 
     suspend fun checkNewThreads(boardCode: String): List<ThreadItem> = withContext(Dispatchers.IO) {

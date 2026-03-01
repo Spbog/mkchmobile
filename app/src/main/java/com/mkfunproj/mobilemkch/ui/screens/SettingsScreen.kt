@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
@@ -75,23 +76,33 @@ fun SettingsScreen(vm: SettingsVm = viewModel()) {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Показывать файлы", modifier = Modifier.weight(1f))
                 Checkbox(checked = settings.showFiles, onCheckedChange = { vm.update { it.copy(showFiles = it.showFiles.not()) } })
             }
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Компактный режим", modifier = Modifier.weight(1f))
                 Checkbox(checked = settings.compactMode, onCheckedChange = { vm.update { it.copy(compactMode = it.compactMode.not()) } })
             }
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Разстраничивание", modifier = Modifier.weight(1f))
                 Checkbox(checked = settings.enablePagination, onCheckedChange = { vm.update { it.copy(enablePagination = it.enablePagination.not()) } })
             }
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Тема", modifier = Modifier.weight(1f))
-                val themeLabel = if(settings.theme=="oled") "OLED" else "Тёмная"
+                val themeLabel = when(settings.theme) {
+                    "oled" -> "OLED"
+                    "dark" -> "Тёмная"
+                    "white" -> "Белая"
+                    else -> "Системная"
+                }
                 Button(onClick = {
-                    val next = if(settings.theme=="oled") "dark" else "oled"
+                    val next = when(settings.theme){
+                        "oled" -> "dark"
+                        "dark" -> "white"
+                        "white" -> "oled"
+                        else -> "Системная"
+                    }
                     vm.update { it.copy(theme = next) }
                 }) { Text(themeLabel) }
             }
@@ -107,7 +118,7 @@ fun SettingsScreen(vm: SettingsVm = viewModel()) {
                 label = { Text("Ключ аутентификации") },
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Уведомления (beta)", modifier = Modifier.weight(1f))
                 Checkbox(checked = settings.notificationsEnabled, onCheckedChange = { vm.update { it.copy(notificationsEnabled = it.notificationsEnabled.not()) } })
             }
@@ -118,8 +129,8 @@ fun SettingsScreen(vm: SettingsVm = viewModel()) {
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         vm.boards.forEach { b ->
-                            Row(Modifier.fillMaxWidth()) {
-                                Text("/${'$'}{b.code}/ ${'$'}{b.description}", modifier = Modifier.weight(1f))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("/${b.code}/ ${b.description}", modifier = Modifier.weight(1f))
                                 val on = subs.contains(b.code)
                                 Checkbox(checked = on, onCheckedChange = { vm.toggleSub(b.code, !on) })
                             }
@@ -127,7 +138,7 @@ fun SettingsScreen(vm: SettingsVm = viewModel()) {
                     }
                 }
                 val ctx = androidx.compose.ui.platform.LocalContext.current
-                Row(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = { NotificationHelper.notifyTest(ctx) }) { Text("Тест-уведомление") }
                     Spacer(Modifier.weight(1f))
                     Button(onClick = {
@@ -135,7 +146,7 @@ fun SettingsScreen(vm: SettingsVm = viewModel()) {
                         WorkManager.getInstance(ctx).enqueueUniqueWork("mkch_threads_check_now", ExistingWorkPolicy.REPLACE, req)
                     }) { Text("Проверить сейчас") }
                 }
-                Row(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Интервал проверки", modifier = Modifier.weight(1f))
                     val options = listOf(300 to "5 мин", 900 to "15 мин", 1800 to "30 мин", 3600 to "1 час")
                     androidx.compose.material3.TextButton(onClick = {
@@ -147,12 +158,12 @@ fun SettingsScreen(vm: SettingsVm = viewModel()) {
                     }) { Text(options.find { it.first == settings.notificationInterval }?.second ?: "15 мин") }
                 }
             }
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Принудительно оффлайн", modifier = Modifier.weight(1f))
                 Checkbox(checked = settings.offlineMode, onCheckedChange = { vm.update { it.copy(offlineMode = it.offlineMode.not()) } })
             }
             val ctx = androidx.compose.ui.platform.LocalContext.current
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = {
                     scope.launch { com.mkfunproj.mobilemkch.data.Cache(ctx).clearAll() }
                 }) { Text("Очистить кэш API") }

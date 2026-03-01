@@ -93,6 +93,7 @@ fun ThreadsScreen(
     boardDescription: String,
     onOpenThread: (threadId: Int) -> Unit,
     onCreateThread: (boardCode: String) -> Unit = {},
+    onNavigateToThread: (board: String, threadId: Int) -> Unit = { _, _ -> },
     vm: ThreadsVm = viewModel()
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -120,7 +121,7 @@ fun ThreadsScreen(
                     val end = kotlin.math.min(start + vm.pageSize, vm.items.size)
                     vm.items.subList(start, end)
                 } else vm.items
-                ThreadList(padding, vm, boardCode, boardDescription, onOpenThread, list)
+                ThreadList(padding, vm, boardCode, boardDescription, onOpenThread, list, onNavigateToThread)
                 if (vm.enablePagination) {
                     val totalPages = (vm.items.size + vm.pageSize - 1) / vm.pageSize
                     if (totalPages > 1) {
@@ -139,7 +140,7 @@ fun ThreadsScreen(
 }
 
 @Composable
-private fun ThreadList(padding: PaddingValues, vm: ThreadsVm, boardCode: String, boardDescription: String, onOpen: (Int) -> Unit, itemsList: List<ThreadItem>) {
+private fun ThreadList(padding: PaddingValues, vm: ThreadsVm, boardCode: String, boardDescription: String, onOpen: (Int) -> Unit, itemsList: List<ThreadItem>, onNavigateToThread: (String, Int) -> Unit) {
     LazyColumn(
         contentPadding = padding,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -195,7 +196,13 @@ private fun ThreadList(padding: PaddingValues, vm: ThreadsVm, boardCode: String,
                     if ((t.rating ?: 0) > 0) { Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(4.dp)); Text("${t.rating ?: 0}", style = MaterialTheme.typography.labelSmall); Spacer(Modifier.width(12.dp)) }
                     if (vm.showFiles && t.files.isNotEmpty()) { Icon(Icons.Filled.AttachFile, contentDescription = null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(4.dp)); Text("${t.files.size}", style = MaterialTheme.typography.labelSmall) }
                 }
-                if (t.text.isNotEmpty()) Text(t.text, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
+                if (t.text.isNotEmpty()) {
+                    FormattedBoardText(
+                        text = t.text,
+                        onReplyClick = {},
+                        onThreadClick = { b, thread -> onNavigateToThread(b, thread.toIntOrNull() ?: 0) }
+                    )
+                }
             }
             Divider(Modifier.padding(top = 8.dp))
         }

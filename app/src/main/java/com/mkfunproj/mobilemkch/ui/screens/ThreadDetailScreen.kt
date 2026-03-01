@@ -1,13 +1,13 @@
 package com.mkfunproj.mobilemkch.ui.screens
 
 import android.app.Application
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -74,7 +74,8 @@ fun ThreadDetailScreen(
     boardCode: String,
     threadId: Int,
     vm: ThreadDetailVm = viewModel(),
-    onAddComment: () -> Unit = {}
+    onAddComment: () -> Unit = {},
+    onNavigateToThread: (board: String, thread: Int) -> Unit = { _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(threadId) { vm.load(boardCode, threadId) }
@@ -95,14 +96,23 @@ fun ThreadDetailScreen(
         when {
             vm.isLoading -> CircularProgressIndicator(Modifier.padding(16.dp))
             vm.error != null -> Text(vm.error ?: "", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
-            else -> Content(padding, vm.detail, vm.comments)
+            else -> Content(padding, vm.detail, vm.comments, onNavigateToThread)
         }
     }
 }
 
 @Composable
-private fun Content(padding: PaddingValues, detail: ThreadDetail?, comments: List<Comment>) {
+private fun Content(
+    padding: PaddingValues,
+    detail: ThreadDetail?,
+    comments: List<Comment>,
+    onNavigateToThread: (String, Int) -> Unit
+) {
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(
             top = padding.calculateTopPadding(),
             bottom = padding.calculateBottomPadding(),
@@ -119,13 +129,29 @@ private fun Content(padding: PaddingValues, detail: ThreadDetail?, comments: Lis
                         Text(detail.title, style = MaterialTheme.typography.titleLarge)
                         Text("/${detail.board}/", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         if (detail.files.isNotEmpty()) { detail.files.forEach { f -> AsyncImage(model = "https://mkch.pooziqo.xyz$f", contentDescription = null) } }
-                        if (detail.text.isNotEmpty()) Text(detail.text, style = MaterialTheme.typography.bodyMedium)
+
+                        if (detail.text.isNotEmpty()) {
+                            FormattedBoardText(
+                                text = detail.text,
+                                onReplyClick = { commentIdStr ->
+                                    val id = commentIdStr.toIntOrNull() ?: return@FormattedBoardText
+                                    val index = comments.indexOfFirst { it.id == id }
+                                    if (index != -1) {
+                                        scope.launch {
+                                            listState.animateScrollToItem(index + 3)
+                                        }
+                                    }
+                                },
+                                onThreadClick = { b, t -> onNavigateToThread(b, t.toIntOrNull() ?: 0) }
+                            )
+                        }
                     }
                 }
             }
             item { androidx.compose.material3.Divider() }
             item { Text("Комментарии (${comments.size})", style = MaterialTheme.typography.titleMedium) }
         }
+
         items(comments) { c ->
             Card(colors = CardDefaults.cardColors()) {
                 androidx.compose.foundation.layout.Column(Modifier.padding(12.dp)) {
@@ -135,7 +161,22 @@ private fun Content(padding: PaddingValues, detail: ThreadDetail?, comments: Lis
                         Text(c.creation.take(10), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                     }
                     if (c.files.isNotEmpty()) { c.files.forEach { f -> AsyncImage(model = "https://mkch.pooziqo.xyz$f", contentDescription = null) } }
-                    if (c.text.isNotEmpty()) Text(c.text.replace("#", ">>"), style = MaterialTheme.typography.bodyMedium)
+
+                    if (c.text.isNotEmpty()) {
+                        FormattedBoardText(
+                            text = c.text,
+                            onReplyClick = { commentIdStr ->
+                                val id = commentIdStr.toIntOrNull() ?: return@FormattedBoardText
+                                val index = comments.indexOfFirst { it.id == id }
+                                if (index != -1) {
+                                    scope.launch {
+                                        listState.animateScrollToItem(index + 3)
+                                    }
+                                }
+                            },
+                            onThreadClick = { b, t -> onNavigateToThread(b, t.toIntOrNull() ?: 0) }
+                        )
+                    }
                 }
             }
         }

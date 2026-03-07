@@ -156,7 +156,7 @@ private fun Content(
             Card(colors = CardDefaults.cardColors()) {
                 androidx.compose.foundation.layout.Column(Modifier.padding(12.dp)) {
                     androidx.compose.foundation.layout.Row {
-                        Text("ID: ${c.id}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        Text("ID: ${c.id}, ${c.author_code}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                         Text(c.creation.take(10), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                     }

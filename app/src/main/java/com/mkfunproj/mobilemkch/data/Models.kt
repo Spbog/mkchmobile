@@ -35,7 +35,8 @@ data class Comment(
     val id: Int,
     val text: String,
     val creation: String,
-    val files: List<String> = emptyList()
+    val files: List<String> = emptyList(),
+    val author_code: String
 )
 
 @Serializable
